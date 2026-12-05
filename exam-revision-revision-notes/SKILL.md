@@ -46,6 +46,8 @@ Prefer a `_labelled` image. Where the only official figure has parts marked A, B
 *A: labrum, B: mandible, C: maxilla.*
 ```
 
+Keep the Markdown image form when it fits the page. Cap displayed images at about 600 px wide and 750 px high, which suits A4 or US Letter. If an image is larger, use a single HTML `img` tag with `height` set for a tall image or `width` set for a wide image, leaving the other dimension unset so the aspect ratio is preserved. Do not rotate or change orientation, and do not shrink labels until they are unreadable.
+
 Verify every legend name against the notes file and an official source. Keep captions free of paper dates, sittings and question numbers; record provenance in `images/PROVENANCE.md`, creating it from the standard's template if missing. If the notes file has no diagram and no suitable official one exists, omit the image rather than sourcing or generating one elsewhere.
 
 ## Document template

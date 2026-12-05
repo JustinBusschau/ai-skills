@@ -105,6 +105,8 @@ Use a `_labelled` image where one exists. If the only official diagram has parts
 *A: anther, B: filament, C: petal.*
 ```
 
+Keep the Markdown image form when it fits the page. Cap displayed images at about 600 px wide and 750 px high, which suits A4 or US Letter. If an image is larger, use a single HTML `img` tag with `height` set for a tall image or `width` set for a wide image, leaving the other dimension unset so the aspect ratio is preserved. Do not rotate or change orientation, and do not shrink labels until they are unreadable.
+
 The legend is part of the note, so verify every name against the syllabus or an NBU source. Do not add paper dates, sittings or question numbers to the caption or alt text; record the source in `images/PROVENANCE.md` instead. If no official diagram is available, omit the image rather than substitute an unsourced one.
 
 Check that the file exists at the relative path, that the labels are legible and that a provenance row exists before finishing.

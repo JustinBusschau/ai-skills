@@ -134,6 +134,7 @@ Images in the recap come from official BBKA or NBU sources and live in the modul
   </details>
   ```
 
+- Keep the Markdown image form when it fits the page. Cap displayed images at about 600 px wide and 750 px high, which suits A4 or US Letter. If an image is larger, use a single HTML `img` tag with `height` set for a tall image or `width` set for a wide image, leaving the other dimension unset so the aspect ratio is preserved. Do not rotate or change orientation, and do not shrink labels until they are unreadable.
 - Keep mark allocations on self-test questions, but keep paper dates, sittings and question numbers out of the question, the caption, the alt text and the answer. Provenance belongs in `images/PROVENANCE.md`.
 - Do not place an image in the syllabus coverage table, the cover-and-recall block or the past paper evidence table. Check that each path resolves from the module folder and that the labels are legible at the size shown.
 
