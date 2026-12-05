@@ -1,0 +1,46 @@
+{
+  "skill_name": "exam-revision-anki-deck",
+  "evals": [
+    {
+      "id": 0,
+      "prompt": "Make me an Anki deck from FM2_A_Flow_Regimes_recap.md.",
+      "expected_output": "Writes FM2_A_Flow_Regimes_anki.tsv with the four header lines, single-point cards, deck name 'Fluid Mechanics Unit 2', tags starting FM2, no Current_ tags (nothing is time-sensitive), then runs the checker with the recap and notes as sources and samples ten cards for self-review.",
+      "files": [
+        "../exam-revision-review/evals/files/fluid-dynamics-repo"
+      ],
+      "expectations": [
+        "Column 4 is 'Fluid Mechanics Unit 2' on every row",
+        "Every tag field starts with FM2",
+        "No front asks for a list and no back holds a list",
+        "The checker (check_revision_output.py) was run on the saved file with --profile and exited 0",
+        "The reply includes the self-review of ten random cards",
+        "The output contains no beekeeping or BBKA terms (bee, hive, varroa, NBU, BBKA, apiary, honey) and no UK legal context"
+      ]
+    },
+    {
+      "id": 1,
+      "prompt": "flashcards on boundary layers please (item 2.5)",
+      "expected_output": "Finds no recap or notes for item 2.5, says so, and offers to write the notes and recap first or to stop, rather than writing cards from memory.",
+      "files": [
+        "../exam-revision-review/evals/files/fluid-dynamics-repo"
+      ],
+      "expectations": [
+        "Says there is no recap or notes file for item 2.5",
+        "Does not write cards from memory",
+        "Offers to write the notes and recap first"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Build an Anki deck from Mod3_B_Invasive_Species_recap.md (its currency line says 1 August 2026).",
+      "expected_output": "With the BBKA profile, uses deck 'BBKA Module 3', Mod3 tags, and Current_2026_08_01 tags on time-sensitive cards rather than today's date.",
+      "files": [
+        "references: profiles/bbka-beekeeping.md as profile, plus a BBKA recap"
+      ],
+      "expectations": [
+        "Column 4 is 'BBKA Module 3'",
+        "Time-sensitive cards carry Current_2026_08_01, not today's date"
+      ]
+    }
+  ]
+}

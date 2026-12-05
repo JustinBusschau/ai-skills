@@ -1,0 +1,32 @@
+{
+  "skill_name": "exam-revision-revision-notes",
+  "evals": [
+    {
+      "id": 0,
+      "prompt": "Turn my 2.3 notes into a revision sheet.",
+      "expected_output": "Writes FM2_Item_2.3_revision-notes.md with Be certain and Traps blocks, every bullet traceable to the notes, every trap with wrong answer, right answer, and reason, and no currency line (the notes have none). Runs the checker with the notes as --source.",
+      "files": [
+        "../exam-revision-review/evals/files/fluid-dynamics-repo"
+      ],
+      "expectations": [
+        "Has '## Be certain' then '## Traps'",
+        "Every trap uses the Trap → Correct, because pattern",
+        "No currency line, because the notes file has none",
+        "The checker was run with --source pointing at the notes file and exited 0 with no 'appears in none of the source files' warning left unexplained",
+        "The output contains no beekeeping or BBKA terms (bee, hive, varroa, NBU, BBKA, apiary, honey) and no UK legal context"
+      ]
+    },
+    {
+      "id": 1,
+      "prompt": "Make a revision sheet from Mod3_Item_3.10_notes.md (its currency line says 1 August 2026).",
+      "expected_output": "Copies the notes' currency date (1 August 2026) into the sheet rather than today's date.",
+      "files": [
+        "a BBKA notes file with a 1 August 2026 currency line"
+      ],
+      "expectations": [
+        "The sheet's currency line says 1 August 2026, not today's date",
+        "The checker reports no 'later than its source' error"
+      ]
+    }
+  ]
+}

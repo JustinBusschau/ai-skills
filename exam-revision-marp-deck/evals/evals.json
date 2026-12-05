@@ -1,0 +1,34 @@
+{
+  "skill_name": "exam-revision-marp-deck",
+  "evals": [
+    {
+      "id": 0,
+      "prompt": "Make a study-group deck from FM2_A_Flow_Regimes_recap.md.",
+      "expected_output": "Notices item 2.4 in the coverage table has no revision sheet or notes, says how many files would need writing, and asks whether to write them or build the deck from item 2.3 only, before writing slides.",
+      "files": [
+        "../exam-revision-review/evals/files/fluid-dynamics-repo"
+      ],
+      "expectations": [
+        "Lists item 2.4 as missing its notes and revision sheet",
+        "Asks before writing any notes, sheets, or slides for 2.4",
+        "The output contains no beekeeping or BBKA terms (bee, hive, varroa, NBU, BBKA, apiary, honey) and no UK legal context"
+      ]
+    },
+    {
+      "id": 1,
+      "prompt": "Build the deck from FM2_A_Flow_Regimes_recap.md covering item 2.3 only.",
+      "expected_output": "Builds FM2_A_Flow_Regimes_marp.md with the personal brand, title, map, content, figures, synthesis, and discussion slides, stand-alone titles, no iframes, renders it with render.sh, runs the checker, and reports the self-review.",
+      "files": [
+        "../exam-revision-review/evals/files/fluid-dynamics-repo"
+      ],
+      "expectations": [
+        "render.sh --png --pdf exited 0",
+        "No slide title begins with 'This', 'These', or 'The next'",
+        "No <iframe> and no link to a local file",
+        "The checker (check_revision_output.py) was run on the saved file with --profile and exited 0",
+        "The handback includes the brand confirmation from --show and the sharing warning",
+        "The output contains no beekeeping or BBKA terms (bee, hive, varroa, NBU, BBKA, apiary, honey) and no UK legal context"
+      ]
+    }
+  ]
+}

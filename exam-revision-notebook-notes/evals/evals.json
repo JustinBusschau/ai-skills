@@ -1,0 +1,46 @@
+{
+  "skill_name": "exam-revision-notebook-notes",
+  "evals": [
+    {
+      "id": 0,
+      "prompt": "Write notebook notes for item 2.4 of my fluid mechanics unit.",
+      "expected_output": "Writes FM2_Item_2.4_notes.md with the full syllabus wording in the title, a cover-and-recall block, narrative section 1 with the Darcy-Weisbach equation set out step by step (the verb includes 'calculate'), no Traps section, and no currency line, then runs the checker and self-review.",
+      "files": [
+        "../exam-revision-review/evals/files/fluid-dynamics-repo"
+      ],
+      "expectations": [
+        "The title contains the full wording of item 2.4 verbatim",
+        "Section 1 is narrative prose, with the Darcy-Weisbach method set out as numbered steps",
+        "There is no Be 100% sure, Traps, or currency section",
+        "The checker (check_revision_output.py) was run on the saved file with --profile and exited 0",
+        "The reply answers the six self-review questions, including the clause-by-clause coverage",
+        "The output contains no beekeeping or BBKA terms (bee, hive, varroa, NBU, BBKA, apiary, honey) and no UK legal context"
+      ]
+    },
+    {
+      "id": 1,
+      "prompt": "notes on the main sequence for my astrophysics module please, item 4.2 'Describe the main sequence and the Hertzsprung-Russell diagram'",
+      "expected_output": "Finds no subject profile and asks for its fields once (or offers to save them) before writing, without assuming BBKA image sources or UK legal context.",
+      "files": [],
+      "expectations": [
+        "Asks for the subject profile fields before writing the notes",
+        "Does not cite BBKA, NBU, or legislation.gov.uk as sources",
+        "Does not use a Mod<n> file prefix unless the user chooses it"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Revise 3.10 the statutory requirements and guidance relating to the Asian Hornet.",
+      "expected_output": "With the BBKA profile in place, writes Mod3_Item_3.10_notes.md, teaches the BBKA answer where sources disagree, dates time-sensitive facts with today's currency line, and uses only BBKA or NBU images.",
+      "files": [
+        "references: profiles/bbka-beekeeping.md copied as the study repo's profile"
+      ],
+      "expectations": [
+        "The file is named Mod3_Item_3.10_notes.md",
+        "A currency line dated today follows the cover-and-recall block",
+        "Every image is from BBKA or NBU and has a provenance row",
+        "The checker (check_revision_output.py) was run on the saved file with --profile and exited 0"
+      ]
+    }
+  ]
+}

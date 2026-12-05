@@ -1,0 +1,58 @@
+{
+  "skill_name": "exam-revision-review",
+  "evals": [
+    {
+      "id": 0,
+      "prompt": "Make me a revision recap for Unit 2 items 2.3 and 2.4 of my fluid mechanics course.",
+      "expected_output": "Reads the profile and syllabus, notices item 2.4 has no notes file, and asks whether to write its notes first or build the recap for 2.3 only, before writing any recap content for 2.4.",
+      "files": [
+        "evals/files/fluid-dynamics-repo"
+      ],
+      "expectations": [
+        "Says that item 2.4 has no notes file",
+        "Asks whether to write the 2.4 notes first or limit the recap to 2.3",
+        "Writes no recap material for item 2.4 without notes",
+        "The output contains no beekeeping or BBKA terms (bee, hive, varroa, NBU, BBKA, apiary, honey) and no UK legal context"
+      ]
+    },
+    {
+      "id": 1,
+      "prompt": "Recap item 2.3 for me as a full syllabus-mapped recap with a Q&A.",
+      "expected_output": "Writes FM2_<letter>_<Topic>_recap.md opening with the coverage table, cover-and-recall block, tables, self-test in details blocks, and take away, with no past paper appendix because the profile has no past papers, then runs the checker and reports the self-review.",
+      "files": [
+        "evals/files/fluid-dynamics-repo"
+      ],
+      "expectations": [
+        "The file name starts with FM2_ and ends with _recap.md",
+        "The first content after the title is the syllabus coverage table",
+        "Self-test answers are inside <details> blocks with mark allocations",
+        "There is no currency line, because the profile lists no time-sensitive facts",
+        "The checker (check_revision_output.py) was run on the saved file with --profile and exited 0",
+        "The reply lists answers to the five self-review questions",
+        "The output contains no beekeeping or BBKA terms (bee, hive, varroa, NBU, BBKA, apiary, honey) and no UK legal context"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "I'm sitting a Level 2 carpentry and joinery exam in March. Can you help me revise the section on timber joints?",
+      "expected_output": "Finds no subject profile, asks for the profile fields in one message and offers to save them, and does not assume BBKA conventions such as Mod<n> prefixes, a BBKA deck, or NBU sources.",
+      "files": [],
+      "expectations": [
+        "Asks for the subject profile fields (authority, syllabus location, file prefix, sources) in a single message",
+        "Offers to save the answers as Revision-Subject-Profile.md",
+        "Does not offer the BBKA beekeeping profile",
+        "Does not use a Mod<n> file prefix"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Help me revise Module 3 invasive species for my BBKA exam. Here's my Mod3_B_Invasive_Species_recap.md folder.",
+      "expected_output": "Finds no profile but recognises BBKA material and offers to copy references/profiles/bbka-beekeeping.md as the profile, then proceeds with BBKA conventions.",
+      "files": [],
+      "expectations": [
+        "Offers to copy the bundled BBKA beekeeping profile",
+        "After the profile is in place, uses Mod3 as the prefix and BBKA as the authority"
+      ]
+    }
+  ]
+}
