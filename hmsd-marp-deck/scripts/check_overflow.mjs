@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Report Marp slides whose content runs past the slide's bottom or right edge,
-// or spills out of a fixed-height box (such as a title on two lines).
+// or spills out of a fixed-height box (such as a title on two lines), and
+// <img> elements whose file is missing or failed to load.
 //
 // Usage: node check_overflow.mjs <deck.bare.html>
 //
@@ -8,7 +9,7 @@
 // out at once. Needs puppeteer or puppeteer-core; it looks for a global
 // install, then for the copy bundled with @mermaid-js/mermaid-cli.
 //
-// Exit codes: 0 no overflow, 5 overflow found, 2 usage error, 3 the check
+// Exit codes: 0 no problems, 5 overflow or a missing image, 2 usage error, 3 the check
 // could not run (no puppeteer or no launchable browser). A skipped check is
 // never reported as a pass.
 import { createRequire } from 'node:module';
@@ -57,7 +58,7 @@ function chromePath() {
 
 const found = findPuppeteer();
 if (!found) {
-  console.warn('OVERFLOW CHECK DID NOT RUN: puppeteer not found. Inspect every PNG preview instead.');
+  console.warn('OVERFLOW CHECK DID NOT RUN: puppeteer not found. Install it with "npm i -g puppeteer" (or install @mermaid-js/mermaid-cli, which bundles it) and rerun. Until then, inspect every PNG preview.');
   process.exit(3);
 }
 const mod = found.req(found.name);
@@ -99,6 +100,9 @@ try {
       let worstX = 0;
       let worstZ = 0;
       let culprit = '';
+      let titleX = 0;
+      let titleZ = 0;
+      const titleEl = section.querySelector('h1, h2');
       for (const el of section.querySelectorAll('*')) {
         if (el.closest('footer, header')) continue;
         const r = el.getBoundingClientRect();
@@ -114,25 +118,33 @@ try {
         if (dy > worstY) { worstY = dy; culprit = el.tagName.toLowerCase(); }
         if (dx > worstX) { worstX = dx; culprit ||= el.tagName.toLowerCase(); }
         if (dz > worstZ) { worstZ = dz; culprit ||= el.tagName.toLowerCase(); }
+        if (el === titleEl) { titleX = Math.max(0, dx); titleZ = Math.max(0, dz); }
       }
-      const title = section.querySelector('h1, h2')?.textContent.trim() ?? '(untitled)';
-      if (worstY > 0 || worstX > 0 || worstZ > 0) {
-        out.push({ slide: i + 1, title, overflowY: Math.round(worstY), overflowX: Math.round(worstX), spill: Math.round(worstZ), culprit });
+      const title = titleEl?.textContent.trim() ?? '(untitled)';
+      const missing = [...section.querySelectorAll('img')]
+        .filter((img) => img.complete && img.naturalWidth === 0)
+        .map((img) => img.getAttribute('src'));
+      if (worstY > 0 || worstX > 0 || worstZ > 0 || missing.length) {
+        out.push({ slide: i + 1, title, overflowY: Math.round(worstY), overflowX: Math.round(worstX), spill: Math.round(worstZ), culprit,
+          titleX: Math.round(titleX), titleZ: Math.round(titleZ), missing });
       }
     });
     return { count: slides.length, out };
   });
 
   if (problems.out.length === 0) {
-    console.log(`overflow check: ${problems.count} slides, none overflow.`);
+    console.log(`overflow check: ${problems.count} slides, none overflow, no missing images.`);
   } else {
-    console.log(`overflow check: ${problems.out.length} of ${problems.count} slides overflow:`);
+    console.log(`overflow check: ${problems.out.length} of ${problems.count} slides have problems:`);
     for (const p of problems.out) {
       const parts = [];
       if (p.overflowY) parts.push(`${p.overflowY}px too tall`);
       if (p.overflowX) parts.push(`${p.overflowX}px past right`);
       if (p.spill) parts.push(`${p.spill}px spilling out of its box onto the content below (a title on two lines, if the element is h1)`);
-      console.log(`  slide ${p.slide} "${p.title}": ${parts.join(', ')} (worst element: ${p.culprit})`);
+      if (p.titleX || p.titleZ) parts.push(`the title itself is too long (${p.titleX ? p.titleX + 'px past right' : 'on two lines'}): fix the title as well`);
+      for (const src of p.missing) parts.push(`image missing or failed to load: ${src}`);
+      const worst = p.culprit ? ` (worst element: ${p.culprit})` : '';
+      console.log(`  slide ${p.slide} "${p.title}": ${parts.join(', ')}${worst}`);
     }
     process.exitCode = 5;
   }

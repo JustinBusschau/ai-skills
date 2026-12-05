@@ -25,8 +25,11 @@ on a single line (as in the option cards) needs no blank lines.
   Slides carry real content, like a consulting proposal, not three words and
   a picture.
 - **One-line titles** in the brand colour, 27px bold, above a full-width rule.
-  Titles never wrap, so keep them to about 75 characters; the real limit is
-  the slide's width (roughly 95 characters, depending on the letters). Never
+  Titles never wrap, so keep them to about 75 characters. The real limit is
+  the slide's width (roughly 95 characters, depending on the letters). Each
+  content slide's title must still name its subject and stand on its own (see
+  `SKILL.md` Step 3), so when one is too long, cut qualifiers rather than the
+  subject. Never
   put `<br>` in a content slide's title: only the title, closing, divider,
   and separator slides may break a title over two lines. The overflow check
   reports a title that is too long as "px past right" and one forced onto a
@@ -66,7 +69,7 @@ short lists, as in the example below. Reach for `t-xs` only as a last resort.
 
 Only include this when the user asked for a title slide. Start the meta line
 with the brand's meta line, the last column of `new_deck.sh --list` (for
-example "Hi Mum Said Dad", or "L.E.K. Consulting and Hi Mum Said Dad").
+example "Hi Mum! Said Dad", or "L.E.K. Consulting and Hi Mum! Said Dad").
 
 ```markdown
 <!-- _class: title -->
@@ -78,7 +81,7 @@ example "Hi Mum Said Dad", or "L.E.K. Consulting and Hi Mum Said Dad").
 
 One sentence that says what the deck argues.
 
-<div class="meta">Hi Mum Said Dad · October 2026</div>
+<div class="meta">Hi Mum! Said Dad · October 2026</div>
 ```
 
 ## Closing (goodbye) slide
@@ -93,7 +96,7 @@ Only include this when the user asked for a closing slide.
 
 Questions, challenges, and **next steps**
 
-<div class="meta">Hi Mum Said Dad · name@himumsaiddad.com</div>
+<div class="meta">Hi Mum! Said Dad · name@himumsaiddad.com</div>
 ```
 
 ## Section separator
@@ -107,6 +110,23 @@ line is optional.
 # Section name
 
 What this section covers, in one line
+```
+
+## Decorative image on personal decks
+
+Only for the `personal` brand, and only when the deck has a decorative image
+(set with `configure_personal_brand.py --decor-image`). Add `personal-decor`
+to the class of the title slide or a chapter divider. The image fills the
+slide behind a layer of the slide colour, so it stays faint. Never use it on
+content slides, and never describe it as a logo.
+
+```markdown
+<!-- _class: title personal-decor -->
+<!-- _paginate: false -->
+
+# Asian hornet identification<br>for the study group
+
+One sentence that says what the deck covers.
 ```
 
 ## Chapter divider
@@ -142,7 +162,7 @@ One supporting sentence.
 ## Text slide
 
 ```markdown
-# Three foundations make every later change safe
+# Identity, content, and integration foundations make platform changes safe
 
 <div class="lead">One sentence that frames the slide.</div>
 
@@ -165,9 +185,9 @@ short items, wrap the list in `<div class="flow">` to set it in two columns.
 ## Two columns of text
 
 ```markdown
-# Personalisation that works (2/2)
+# Eight steps make personalisation work within the client's rules (2/2)
 
-<div class="lead">Eight steps, each <strong>within the client's rules</strong>.</div>
+<div class="lead">The second four steps turn <strong>signals into recommendations</strong> the client can audit.</div>
 
 <div class="cols">
 <div>
@@ -199,9 +219,9 @@ Wrap the table in `t-md` (default choice), `t-sm` (dense cells), or `t-xs`.
 Bold the first column's labels.
 
 ```markdown
-# Built to cloud standards, with deliberate trade-offs
+# The cloud platform balances reliability, security, and cost deliberately
 
-<div class="lead">The framework asks for deliberate choices, not every pillar at its maximum.</div>
+<div class="lead">Cloud architecture frameworks ask for deliberate choices, not every pillar at its maximum.</div>
 
 <div class="t-md">
 
@@ -229,7 +249,7 @@ diagram on the narrower right. Swap to `left-narrow` with the `.fig` div first
 to put the diagram on the left.
 
 ```markdown
-# Collected once, used often, always within consent
+# Customer event data is collected once, used often, always within consent
 
 <div class="cols right-narrow">
 <div>
@@ -282,7 +302,7 @@ For a wide `flowchart LR` chain. `fig short` caps the diagram's height so
 bullets and a note fit underneath.
 
 ```markdown
-# One customer's journey, across channels
+# A customer journey across channels is configuration, not code
 
 <div class="fig short">
 
@@ -359,8 +379,9 @@ Source: Publisher, *Title*, https://example.com/page
 </div>
 ```
 
-The references slide is a normal content slide titled "References", with
-one source per bullet, wrapped in `<div class="t-sm">` if it is long.
+The references slide uses the content slide layout, titled "References",
+with one source per bullet, wrapped in `<div class="t-sm">` if it is long. It is
+exempt from the rule that titles stand on their own (see `SKILL.md` Step 3).
 
 ## Speaker notes
 

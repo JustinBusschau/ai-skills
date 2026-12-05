@@ -1,15 +1,15 @@
 /* brand-id: personal
    name: Personal revision
-   description: No logo; honey amber and charcoal on warm cream, for study-group decks
+   description: No logo, honey amber and charcoal on warm cream by default, with colours, footer, and decoration set per deck
    meta-line: Personal revision
    logo: none
  */
 :root {
   --font: Arial, Helvetica, sans-serif;
   --paper: #FFFDF7;
-  --ink: #575A57;
+  --ink: #585B58;
   --ink-strong: #2E3230;
-  --muted: #92938F;
+  --muted: #6E6E6C;
   --heading: #9A6516;
   --primary: #2E3230;
   --on-primary: #FFFDF7;
@@ -17,14 +17,16 @@
   --accent: #C8892B;
   --tint: #F5E8D2;
   --tint-ink: #2E3230;
-  --rule: #DFDED9;
-  --zebra: #F7F5F0;
+  --rule: #E0DFD9;
+  --zebra: #F8F6F0;
   --title-rule: #C8892B;
   --title-rule-width: 3px;
-  --neutral-head: #ABABA7;
+  --neutral-head: #6D6F6C;
   --logo: none;
   --logo-on-dark: none;
   --logo-width: 0px;
   --decor-image: none;
+  --decor-overlay: linear-gradient(color-mix(in srgb, var(--primary) 85%, transparent), color-mix(in srgb, var(--primary) 85%, transparent));
   --footer-label: "Study group";
+  --footer-sep: "  |  ";
 }

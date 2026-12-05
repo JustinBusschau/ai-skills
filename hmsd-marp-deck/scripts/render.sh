@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Render a branded Hi Mum Said Dad Marp deck (one started by new_deck.sh).
+# Render a branded Hi Mum! Said Dad Marp deck (one started by new_deck.sh).
 #
 # Usage: render.sh <deck.md> [--pdf] [--png] [--force]
 #
@@ -24,7 +24,8 @@
 #   3  HTML rendered, but verification could not run: no usable browser for
 #      the PDF/PNG step or the overflow check
 #   4  refused to overwrite files render.sh did not create (listed on stderr)
-#   5  rendered, but one or more slides overflow (listed on stdout)
+#   5  rendered, but one or more slides overflow or show a missing image
+#      (listed on stdout)
 #
 # Written for the bash 3.2 that ships with macOS: empty arrays are expanded
 # with ${a[@]+"${a[@]}"} so set -u does not treat them as unbound.
@@ -64,7 +65,14 @@ if (( ${#missing[@]} > 0 )); then
   echo "missing brand files beside the deck:" >&2
   printf '  %s\n' "${missing[@]}" >&2
   brand_id="$(echo "${missing[0]}" | cut -d/ -f2)"
-  echo "restore them with: $here/new_deck.sh $brand_id $deck --assets-only" >&2
+  if [[ "$brand_id" == personal ]]; then
+    # A personal deck's only brand file is its decorative image, which no
+    # --assets-only run can restore.
+    printf 'the decorative image is missing. Supply it again, or drop it, with:\n  %q --deck %q --decor-image <path>\n  %q --deck %q --decor-image none\n' \
+      "$here/configure_personal_brand.py" "$deck" "$here/configure_personal_brand.py" "$deck" >&2
+  else
+    printf 'restore them with: %q %q %q --assets-only\n' "$here/new_deck.sh" "$brand_id" "$deck" >&2
+  fi
   exit 2
 fi
 manifest="$deck_dir/.render-manifest"

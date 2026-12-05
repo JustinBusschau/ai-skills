@@ -18,9 +18,9 @@ section::before { content: ""; display: block; position: absolute; left: 0; righ
 section::after { display: none; }
 section[data-marpit-pagination]::after {
   display: block;
-  content: attr(data-marpit-pagination) "  |  " var(--footer-label);
+  content: attr(data-marpit-pagination) var(--footer-sep, "  |  ") var(--footer-label);
   position: absolute; left: 46px; bottom: 20px; right: auto; top: auto;
-  font-size: 11px; color: #777;
+  font-size: 11px; color: var(--muted);
 }
 p { margin: 0 0 9px; }
 ul, ol { margin: 4px 0 8px; padding-left: 22px; }
@@ -109,10 +109,13 @@ section.statement strong { color: var(--accent); }
 section.statement p { color: var(--on-primary-muted); font-size: 19px; }
 
 /* Optional personal-brand decorative image, never a logo: used only when a
-   deck's title or divider slide carries the "personal-decor" class. */
+   deck's title or divider slide carries the "personal-decor" class. The
+   personal brand's --decor-overlay lays the primary colour at 85% over the
+   image, so it stays subtle and the text on top stays readable. Other brands
+   do not define it, so a class left behind after a rebrand changes nothing. */
 section.personal-decor {
-  background-image: var(--decor-image, none), var(--logo-on-dark);
-  background-size: cover, calc(var(--logo-width) * 1.6) auto;
-  background-position: center, right 40px bottom 16px;
+  background-image: var(--decor-overlay, none), var(--decor-image, none), var(--logo-on-dark);
+  background-size: cover, cover, calc(var(--logo-width) * 1.6) auto;
+  background-position: center, center, right 40px bottom 16px;
   background-repeat: no-repeat;
 }
