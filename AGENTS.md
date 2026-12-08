@@ -5,6 +5,12 @@
 - Never commit without asking first
 - Never push
 
+# Questions and instructions
+
+- If the user's message is phrased as a question, answer it or discuss it. Do not take action, such as editing files, running mutating commands, or changing any system. Read-only investigation needed to answer the question is allowed.
+- Where taking action would help, ask whether the user wants you to take it, then wait for explicit permission. A question is never permission to act.
+- If the user's message is phrased as an instruction or a request to do something, take the requested action.
+
 # Global formatting rules
 
 - Always use British English spelling and vocabulary, unless explicitly asked otherwise.
