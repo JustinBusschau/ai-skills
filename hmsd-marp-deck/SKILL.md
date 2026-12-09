@@ -1,6 +1,6 @@
 ---
 name: hmsd-marp-deck
-description: Builds a branded Marp slide deck from the context in an existing research repository or folder, renders it to HTML and PDF, and checks every slide for overflow before handing it back. Asks which of the bundled brands to apply (the HMSD yellow and charcoal brand, the green L.E.K. and HMSD co-brand, or a logo-free personal brand whose colours, footer and optional decorative image are prompted for) and which optional title, closing, and section separator slides to include. Produces dense consulting-style slides: one-line titles, heading bullets, branded tables, takeaway callouts, Mermaid diagrams beside the text, option cards, and statement slides. Use when asked to make, draft, or build a presentation, deck, slides, or Marp deck from a repo, folder, research notes, or project documents, or to "turn this research into slides", for HMSD, L.E.K., their clients, or personal study material. Also use when asked to rebrand, restyle, or switch the brand of a deck this skill made, or to refresh one after the skill's stylesheet changes.
+description: Builds a branded Marp slide deck from the context in an existing research repository or folder, renders it to HTML and PDF, and checks every slide for overflow before handing it back. Asks which of the bundled brands to apply (the HMSD yellow and charcoal brand, the green L.E.K. and HMSD co-brand, or a logo-free personal brand whose colours, footer and optional decorative image are prompted for) and which optional title, closing, and section separator slides to include. Produces dense consulting-style slides: one-line titles, heading bullets, branded tables, takeaway callouts, Mermaid diagrams beside the text, option cards, and statement slides. Use when asked to make, draft, or build a presentation, deck, slides, or Marp deck from a repo, folder, research notes, or project documents, or to "turn this research into slides", for HMSD, L.E.K., their clients, or personal study material. Also use when asked to rebrand, restyle, or switch the brand of a deck this skill made, or to refresh one after the skill's stylesheet changes. Also use when asked to export, move, copy, or transfer a Marp deck (or some of its slides) into Google Slides, or to rebuild its slides and Mermaid diagrams as native, editable Google Slides elements, even if the user only says "put this in our Google deck".
 ---
 
 # HMSD Marp deck
@@ -37,6 +37,7 @@ The bundled files do the mechanical work, so the effort goes into the content:
 | `references/layouts.md` | Copy-ready Markdown for every slide layout, the diagram conventions, and a capacity guide. Read it before writing slides. |
 | `scripts/render.sh` | Renders diagrams, the deck as HTML, and optionally PDF and PNG previews, then runs the overflow check. Never overwrites files it did not create. |
 | `scripts/check_overflow.mjs` | Reports slides whose content runs into the footer area or off the edge. |
+| `scripts/gslides/` and `references/google-slides.md` | Export a finished deck into a Google Slides deck as native, editable slides and diagrams. See "Exporting to Google Slides". |
 
 ## Rebranding or refreshing an existing deck
 
@@ -465,6 +466,38 @@ Tell the user, briefly:
 
 Do not commit, branch, or push in the source repository; leave version control
 to the user.
+
+If the deck is headed for a Google Slides deck, offer the export below in one
+line.
+
+## Exporting to Google Slides
+
+When the user wants a finished deck, or some of its slides, in Google Slides,
+read `references/google-slides.md` and follow it. In outline:
+
+1. Ask for the Google deck's link, the slide to insert after, and which Marp
+   slides to export. Title and closing slides and speaker notes stay out
+   unless the user asks for them, and each is asked about separately.
+2. Build a profile of the Google deck once, from narrow reads through the
+   Google Slides connector: its page size, theme colours, a model slide the
+   user confirms, and its divider slide. Save it beside the Marp deck as
+   `<deck name>.gslides.json`.
+3. Render the deck, then run `scripts/gslides/marp_to_slides.py` and
+   `scripts/gslides/check_requests.py`. Fix every warning in the Marp source
+   and generate again. Send nothing until the check passes.
+4. Send the batches in order through the connector, each guarded by the
+   deck's current revision ID, and by a subagent when they are large.
+5. Run the notes step: clear the notes each copied slide inherited from the
+   model slide, and add the user's notes only if they asked, holding back any
+   that look internal until they confirm.
+6. Check every new slide from its thumbnail, fix what you see in both decks
+   (asking before changing the Marp source), and hand back with the slide
+   positions and the figures to insert by hand.
+
+The export only adds slides. It never deletes or edits a slide it did not
+create, and the checker refuses any batch that would. Mermaid flowcharts,
+sequence diagrams, and print-diagram SVGs become native shapes and connectors
+in the deck's theme colours, and other figures become labelled placeholders.
 
 ## Adding a brand
 

@@ -1,0 +1,9 @@
+sequenceDiagram
+    autonumber
+    participant O as Order service
+    participant P as Payment service
+    O->>P: Authorise payment
+    P-->>O: Authorised
+    O->>O: Record the change
+    Note over O,P: Both sides log the reference
+    O->>P: Capture payment

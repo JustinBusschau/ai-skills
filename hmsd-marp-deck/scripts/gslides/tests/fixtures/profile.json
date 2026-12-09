@@ -1,0 +1,78 @@
+{
+ "presentation_id": "TEST_PRESENTATION",
+ "page_size_emu": [
+  12192000,
+  6858000
+ ],
+ "insert_after_slide_id": "existing_slide_1",
+ "insert_index": 2,
+ "id_prefix": "mx",
+ "content_layout_id": "layout_content",
+ "content_layout_placeholders": [],
+ "title_box_emu": [
+  457200,
+  256032,
+  11247000,
+  731400
+ ],
+ "title_style": {
+  "font": "Arial",
+  "size_pt": 20,
+  "bold": true,
+  "colour": "ACCENT1"
+ },
+ "content_box_emu": [
+  457200,
+  1093865,
+  11247000,
+  4900000
+ ],
+ "body_style": {
+  "font": "Arial",
+  "size_pt": 12,
+  "colour": "DARK2"
+ },
+ "min_size_pt": {
+  "body": 9,
+  "table": 8,
+  "diagram": 7
+ },
+ "colours": {
+  "note_fill": "ACCENT2",
+  "outline": "ACCENT4",
+  "zone": "LIGHT2",
+  "data": "ACCENT2",
+  "ext": "LIGHT2",
+  "entry": "ACCENT2",
+  "decision": "LIGHT2"
+ },
+ "divider": {
+  "slide_id": "existing_divider",
+  "title_id": "existing_div_title",
+  "element_ids": [
+   "existing_div_title",
+   "existing_div_sub",
+   "existing_div_num"
+  ],
+  "delete_ids": [
+   "existing_div_sub"
+  ],
+  "index": 2
+ },
+ "model_slide": {
+  "slide_id": "existing_table_slide",
+  "table_id": "existing_table",
+  "element_ids": [
+   "existing_title",
+   "existing_table",
+   "existing_num",
+   "existing_note"
+  ],
+  "keep_ids": [
+   "existing_num"
+  ],
+  "rows": 7,
+  "columns": 3,
+  "index": 1
+ }
+}

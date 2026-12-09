@@ -1,0 +1,8 @@
+flowchart LR
+    api["<b>API</b><br/>Receives the change"] --> rules{"<b>Valid?</b>"}
+    rules -- "yes" --> store[("<b>Store</b><br/>Every version")]
+    rules -.-> reject(["Rejected"])
+    classDef entry fill:#eef8fc,stroke:#5bc0de
+    classDef decision fill:#fff6ec,stroke:#efc28c
+    class api entry
+    class rules decision
