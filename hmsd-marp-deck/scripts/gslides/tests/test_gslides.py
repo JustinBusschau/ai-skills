@@ -1,4 +1,4 @@
-"""Tests for the Google Slides export. Run: python3 -I -m unittest discover -s <this folder> -v
+"""Tests for the Google Slides export. Run: python3 -I -B -m unittest discover -s <this folder> -v
 
 Every check is shown to fail on a known-bad input as well as to pass on good input, and the
 checker is also run against a deliberately broken copy of real converter output.
@@ -17,6 +17,10 @@ SCRIPTS = os.path.dirname(HERE)
 sys.path.insert(0, SCRIPTS)
 
 import check_requests  # noqa: E402
+try:
+    import check_deck  # noqa: E402
+except ImportError:          # reported by the tests that use it
+    check_deck = None
 import diagrams  # noqa: E402
 import marp_to_slides  # noqa: E402
 import notes_to_slides  # noqa: E402
@@ -182,15 +186,30 @@ class TestNotes(ExportRun):
 
     def test_checker_accepts_notes_batch_only_with_the_notes_ids(self):
         batches, idf = self.notes_run("--include", "all")
-        ids = list(self.ids().values())
-        self.assertEqual(check_requests.check(batches, self.profile, ids), [])
+        self.assertEqual(check_requests.check(batches, self.profile, self.ids(), earlier=[self.manifest]), [])
         probs = check_requests.check(batches, self.profile)
         self.assertTrue(any("did not create" in p for p in probs), probs)
+
+    def test_two_slides_sharing_a_notes_id_is_refused(self):
+        batches, _ = self.notes_run()
+        ids = dict(self.ids())
+        a, b = list(ids)[:2]
+        ids[b] = ids[a]
+        probs = check_requests.check(batches, self.profile, ids, earlier=[self.manifest])
+        self.assertTrue(any("share one notes ID" in p for p in probs), probs)
+
+    def test_notes_box_of_a_slide_the_export_did_not_create_is_refused(self):
+        batches, _ = self.notes_run()
+        ids = dict(self.ids())
+        first = next(iter(ids))
+        ids["existing_table_slide"] = ids.pop(first)
+        probs = check_requests.check(batches, self.profile, ids, earlier=[self.manifest])
+        self.assertTrue(any("existing_table_slide" in p for p in probs), probs)
 
     def test_checker_catches_clearing_notes_without_a_space_first(self):
         batches, _ = self.notes_run()
         broken = [[r for r in batches[0] if not ("insertText" in r and r["insertText"]["text"] == " ")]]
-        probs = check_requests.check(broken, self.profile, list(self.ids().values()))
+        probs = check_requests.check(broken, self.profile, self.ids(), earlier=[self.manifest])
         self.assertTrue(any("notes box" in p for p in probs), probs)
 
     def test_missing_notes_id_is_refused(self):
@@ -386,7 +405,7 @@ class TestCheckerCatchesBrokenRealOutput(ExportRun):
 class TestCheckerCli(unittest.TestCase):
     def test_cli_fails_on_empty_folder(self):
         with tempfile.TemporaryDirectory() as d:
-            r = subprocess.run([sys.executable, "-I", os.path.join(SCRIPTS, "check_requests.py"), d,
+            r = subprocess.run([sys.executable, "-I", "-B", os.path.join(SCRIPTS, "check_requests.py"), d,
                                 "--profile", PROFILE], capture_output=True, text=True)
             self.assertEqual(r.returncode, 1)
             self.assertIn("no batch", r.stdout)
@@ -442,9 +461,41 @@ class TestParsing(unittest.TestCase):
         self.assertEqual(blocks[0]["t"], "cols")
         self.assertEqual([[b["t"] for b in c] for c in blocks[0]["cols"]], [["fig"], ["bullets"]])
 
-    def test_page_offset_shifts_references(self):
-        self.assertIn("page 11", marp_to_slides.inline("see page 3", 8))
-        self.assertEqual(marp_to_slides.inline("see page 3", 0), "see page 3")
+    def test_page_references_are_listed_with_context(self):
+        slides = ["# A\n\nSee page 12 of the tender.\n<!-- page 99 in a note -->", "# B\n\nCovered on pages 3 to 4."]
+        refs = marp_to_slides.page_refs(slides)
+        self.assertEqual([(r["n"], r["slide"], r["ref"]) for r in refs],
+                         [(1, 1, "page 12"), (2, 2, "pages 3 to 4")])
+        self.assertIn("of the tender", refs[0]["context"])
+
+    def test_only_chosen_page_references_are_shifted(self):
+        slides = ["# A\n\nSee page 12 of the tender.", "# B\n\nCovered on pages 3 to 4.\n<!-- page 3 -->"]
+        out = marp_to_slides.shift_page_refs(slides, lambda k: k + 8, {2})
+        self.assertIn("page 12 of the tender", out[0])
+        self.assertIn("pages 11 to 12", out[1])
+        self.assertIn("<!-- page 3 -->", out[1])
+        self.assertEqual(marp_to_slides.shift_page_refs(slides, lambda k: k + 8, "all")[0],
+                         "# A\n\nSee page 20 of the tender.")
+
+    def test_chosen_reference_is_renumbered_to_where_its_slide_lands(self):
+        # the fixture's only reference is 'page 3' on slide 2; with insert_index 2 and the title
+        # slide skipped, Marp slide 3 lands at position 5 of the Google deck
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(marp_to_slides.main([DECK, "--profile", PROFILE, "--out", d, "--page-refs", "1"]), 0)
+            batches, _ = check_requests.load_batches(d)
+        text = json.dumps(batches)
+        self.assertIn("see page 5", text)
+        self.assertNotIn("see page 3", text)
+
+    def test_reference_to_a_slide_not_exported_is_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            rc = marp_to_slides.main([DECK, "--profile", PROFILE, "--out", d, "--page-refs", "1", "--slides", "2"])
+        self.assertEqual(rc, 2)
+
+    def test_reference_number_out_of_range_is_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            rc = marp_to_slides.main([DECK, "--profile", PROFILE, "--out", d, "--page-refs", "7"])
+        self.assertEqual(rc, 2)
 
 
 class TestDiagrams(unittest.TestCase):
@@ -518,5 +569,345 @@ class TestLib(unittest.TestCase):
         self.assertGreater(len(chunks), 1)
 
 
+class TestCheckerRefusesUnknownAndDeckWideRequests(ExportRun):
+    """The checker accepts only request types it knows how to check, so nothing reaches an existing slide."""
+
+    def with_extra(self, req, **kw):
+        b = copy.deepcopy(self.batches)
+        b[-1].append(req)
+        return check_requests.check(b, self.profile, **kw)
+
+    def test_unknown_request_types_are_refused(self):
+        for req in ({"updatePageProperties": {"objectId": "existing_slide_1", "pageProperties": {}, "fields": "*"}},
+                    {"updateSlideProperties": {"objectId": "existing_slide_1", "slideProperties": {}, "fields": "*"}},
+                    {"ungroupObjects": {"objectIds": ["existing_group"]}},
+                    {"deleteParagraphBullets": {"objectId": "existing_title", "textRange": {"type": "ALL"}}},
+                    {"replaceAllShapesWithImage": {"imageUrl": "https://example.com/x.png",
+                                                   "containsText": {"text": "Logo"}}}):
+            probs = self.with_extra(req)
+            self.assertTrue(any("not a request type" in p for p in probs), (req, probs))
+
+    def test_replace_all_text_must_be_limited_to_created_slides(self):
+        deck_wide = {"replaceAllText": {"containsText": {"text": "x"}, "replaceText": "y"}}
+        self.assertTrue(any("pageObjectIds" in p for p in self.with_extra(deck_wide)))
+        other = {"replaceAllText": {"containsText": {"text": "x"}, "replaceText": "y",
+                                    "pageObjectIds": ["existing_slide_1"]}}
+        self.assertTrue(any("did not create" in p for p in self.with_extra(other)))
+        own = {"replaceAllText": {"containsText": {"text": "x"}, "replaceText": "y",
+                                  "pageObjectIds": [self.manifest["slides"][0]["slide_id"]]}}
+        self.assertEqual(self.with_extra(own), [])
+
+    def test_body_text_below_the_body_minimum_is_refused(self):
+        tid = next(r["createShape"]["objectId"] for r in self.reqs
+                   if "createShape" in r and r["createShape"]["shapeType"] == "TEXT_BOX"
+                   and self.manifest["text_kinds"].get(r["createShape"]["objectId"]) == "body")
+        small = {"updateTextStyle": {"objectId": tid, "textRange": {"type": "ALL"},
+                                     "style": {"fontSize": {"magnitude": 7.5, "unit": "PT"}}, "fields": "fontSize"}}
+        probs = self.with_extra(small, text_kinds=self.manifest["text_kinds"])
+        self.assertTrue(any("below the minimum 9" in p for p in probs), probs)
+        self.assertEqual(check_requests.check(self.batches, self.profile, text_kinds=self.manifest["text_kinds"]), [])
+
+
+class TestFollowUpBatches(ExportRun):
+    """Fixes after the visual check, and deletes before a re-export, go through the checker too."""
+
+    def run_cli(self, folder, *extra):
+        return subprocess.run([sys.executable, "-I", "-B", os.path.join(SCRIPTS, "check_requests.py"), folder,
+                               "--profile", PROFILE, *extra], capture_output=True, text=True)
+
+    def write(self, reqs):
+        d = tempfile.mkdtemp(dir=self.tmp)
+        with open(os.path.join(d, "batch-01.json"), "w") as f:
+            json.dump(reqs, f)
+        return d
+
+    def test_fix_batch_on_earlier_slides_needs_their_manifest(self):
+        sid = self.manifest["slides"][0]["slide_id"]
+        shape = next(i for i in self.manifest["created_ids"] if "_tx" in i)
+        d = self.write([{"updatePageElementTransform": {"objectId": shape, "applyMode": "RELATIVE",
+                                                        "transform": {"scaleX": 1, "scaleY": 1, "translateX": 0,
+                                                                      "translateY": 12700, "unit": "EMU"}}},
+                        {"replaceAllText": {"containsText": {"text": "x"}, "replaceText": "y", "pageObjectIds": [sid]}}])
+        self.assertEqual(self.run_cli(d).returncode, 1)
+        r = self.run_cli(d, "--created-by", os.path.join(self.out, "manifest.json"))
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_deleting_earlier_slides_allows_only_those_slides(self):
+        man = os.path.join(self.out, "manifest.json")
+        ok = self.write([{"deleteObject": {"objectId": s["slide_id"]}} for s in self.manifest["slides"]])
+        self.assertEqual(self.run_cli(ok, "--created-by", man).returncode, 0)
+        bad = self.write([{"deleteObject": {"objectId": "existing_slide_1"}}])
+        r = self.run_cli(bad, "--created-by", man)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("did not create", r.stdout)
+
+
+class TestDeckStateCheck(ExportRun):
+    """check_deck.py compares the live slide order with the profile before sending and between batches."""
+
+    def deck(self):
+        d = [f"old{i}" for i in range(12)]
+        d[2] = self.profile["insert_after_slide_id"]
+        d[self.profile["model_slide"]["index"]] = self.profile["model_slide"]["slide_id"]
+        d[self.profile["divider"]["index"]] = self.profile["divider"]["slide_id"]
+        return d
+
+    def test_matching_deck_passes_before_sending(self):
+        self.assertEqual(check_deck.check(self.deck(), self.profile), [])
+
+    def test_slide_added_above_the_insertion_point_is_caught(self):
+        d = self.deck()
+        d.insert(0, "colleague_new_slide")
+        probs = check_deck.check(d, self.profile)
+        self.assertTrue(any("insert_index" in p for p in probs), probs)
+
+    def test_between_batches_only_this_exports_slides_may_appear(self):
+        base = self.deck()
+        new = [s["slide_id"] for s in self.manifest["slides"]]
+        now = base[:3] + new[:3] + base[3:]
+        self.assertEqual(check_deck.check(now, self.profile, baseline=base, manifest=self.manifest), [])
+        moved = list(now)
+        moved.insert(0, moved.pop(5))
+        self.assertTrue(check_deck.check(moved, self.profile, baseline=base, manifest=self.manifest))
+        other = now + ["someone_else"]
+        probs = check_deck.check(other, self.profile, baseline=base, manifest=self.manifest)
+        self.assertTrue(any("changed" in p for p in probs), probs)
+
+
+class TestDeckStateCli(unittest.TestCase):
+    def run_cli(self, data):
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "deck.json")
+            with open(f, "w") as fh:
+                json.dump(data, fh)
+            return subprocess.run([sys.executable, "-I", "-B", os.path.join(SCRIPTS, "check_deck.py"), f,
+                                   "--profile", PROFILE], capture_output=True, text=True)
+
+    def deck(self):
+        p = json.loads(read(PROFILE))
+        ids = [f"old{i}" for i in range(6)]
+        ids[p["insert_index"]] = p["insert_after_slide_id"]
+        ids[p["model_slide"]["index"]] = p["model_slide"]["slide_id"]
+        ids[p["divider"]["index"]] = p["divider"]["slide_id"]
+        return [{"objectId": i} for i in ids]
+
+    def test_prints_the_revision_to_guard_the_next_batch(self):
+        r = self.run_cli({"revisionId": "rev123", "slides": self.deck()})
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("rev123", r.stdout)
+
+    def test_a_reply_without_a_revision_fails(self):
+        self.assertEqual(self.run_cli({"slides": self.deck()}).returncode, 1)
+
+    def test_a_moved_anchor_fails(self):
+        d = self.deck()
+        d.insert(0, {"objectId": "new_cover"})
+        r = self.run_cli({"revisionId": "rev123", "slides": d})
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("insert_index", r.stdout)
+
+
+class TestInsertIndexRequired(unittest.TestCase):
+    def test_missing_insert_index_is_reported(self):
+        p = json.loads(read(PROFILE))
+        p.pop("insert_index")
+        self.assertIn("missing insert_index", check_profile(p))
+
+
+class TestLargeTables(unittest.TestCase):
+    def test_large_tables_split_into_batches_the_checker_accepts(self):
+        rows = ["| A | B | C | D | E | F |", "|---|---|---|---|---|---|"] + \
+               ["| **x%d** | b | c | d | e | f |" % i for i in range(24)]
+        table = "\n".join(rows)
+        md = f"---\nmarp: true\n---\n\n# Big table one\n\n{table}\n\n---\n\n# Big table two\n\n{table}\n"
+        with tempfile.TemporaryDirectory() as d:
+            dp = os.path.join(d, "deck.md")
+            with open(dp, "w") as f:
+                f.write(md)
+            out = os.path.join(d, "out")
+            self.assertEqual(marp_to_slides.main([dp, "--profile", PROFILE, "--out", out]), 0)
+            batches, _ = check_requests.load_batches(out)
+        limit = load_profile(PROFILE)["max_requests_per_batch"]
+        self.assertGreater(len(batches), 2)
+        self.assertTrue(all(len(b) <= limit for b in batches), [len(b) for b in batches])
+        self.assertEqual(check_requests.check(batches, load_profile(PROFILE)), [])
+
+    def test_split_keeps_a_slide_copy_with_its_move(self):
+        reqs = [{"insertText": {"objectId": "x", "text": "a"}}] * 19 + \
+               [{"duplicateObject": {"objectId": "src"}}, {"updateSlidesPosition": {"slideObjectIds": ["s"]}}] + \
+               [{"insertText": {"objectId": "x", "text": "a"}}] * 5
+        chunks = split_batches(reqs, 20)
+        self.assertEqual([r for c in chunks for r in c], reqs)
+        for c in chunks:
+            if "duplicateObject" in c[-1]:
+                self.fail("a batch ends between a slide copy and its move")
+
+    def test_split_batches_never_exceeds_the_limit(self):
+        reqs = [{"createShape": {"objectId": "mx_s0"}}] + [{"insertText": {"objectId": "x", "text": "a"}}] * 50
+        chunks = split_batches(reqs, 20)
+        self.assertEqual([r for c in chunks for r in c], reqs)
+        self.assertTrue(all(len(c) <= 20 for c in chunks))
+
+
+class TestDroppedFormattingWarning(unittest.TestCase):
+    def test_links_and_italics_dropped_are_reported(self):
+        md = "---\nmarp: true\n---\n\n# Sources\n\n- [ONS release](https://example.org/ons) is *provisional*\n"
+        with tempfile.TemporaryDirectory() as d:
+            dp = os.path.join(d, "deck.md")
+            with open(dp, "w") as f:
+                f.write(md)
+            out = os.path.join(d, "out")
+            self.assertEqual(marp_to_slides.main([dp, "--profile", PROFILE, "--out", out]), 0)
+            warns = json.loads(read(os.path.join(out, "manifest.json")))["slides"][0]["warnings"]
+        self.assertTrue(any("https://example.org/ons" in w for w in warns), warns)
+        self.assertTrue(any("italic" in w for w in warns), warns)
+
+
+def export_md(md, *flags):
+    """Export a deck written in the test, check it with its own manifest, and return
+    (manifest, all requests, checker problems)."""
+    with tempfile.TemporaryDirectory() as d:
+        dp = os.path.join(d, "deck.md")
+        with open(dp, "w") as f:
+            f.write(md)
+        out = os.path.join(d, "out")
+        assert marp_to_slides.main([dp, "--profile", PROFILE, "--out", out, *flags]) == 0
+        man = json.loads(read(os.path.join(out, "manifest.json")))
+        batches, _ = check_requests.load_batches(out)
+        r = subprocess.run([sys.executable, "-I", "-B", os.path.join(SCRIPTS, "check_requests.py"), out,
+                            "--profile", PROFILE], capture_output=True, text=True)
+    return man, [q for b in batches for q in b], r
+
+
+class TestAngleBracketsInText(unittest.TestCase):
+    def test_comparisons_survive(self):
+        self.assertEqual(marp_to_slides.inline("Latency stays <200 ms while load is >5x normal"),
+                         "Latency stays <200 ms while load is >5x normal")
+        self.assertEqual(marp_to_slides.inline("a <b>bold</b> <span class=\"x\">word</span>"), "a **bold** word")
+
+    def test_comparisons_survive_in_table_cells(self):
+        md = "---\nmarp: true\n---\n\n# Limits\n\n| Metric | Target |\n|---|---|\n| p95 | <200 ms and >99% |\n"
+        _, reqs, _ = export_md(md)
+        self.assertIn("<200 ms and >99%", json.dumps(reqs))
+
+    def test_autolink_keeps_its_address_and_warns(self):
+        self.assertEqual(marp_to_slides.inline("See <https://example.org/report> for detail"),
+                         "See https://example.org/report for detail")
+        self.assertTrue(marp_to_slides.dropped_formatting("See <https://example.org/report>"))
+
+
+class TestOtherMarkdownFormatting(unittest.TestCase):
+    def test_underscore_emphasis_and_strikethrough(self):
+        self.assertEqual(marp_to_slides.inline("an _italic_ and __bold__ and ~~gone~~ word, id_prefix kept"),
+                         "an italic and **bold** and gone word, id_prefix kept")
+        w = " ".join(marp_to_slides.dropped_formatting("an _italic_ and ~~gone~~ word"))
+        self.assertIn("italic", w)
+        self.assertIn("strikethrough", w)
+        self.assertEqual(marp_to_slides.dropped_formatting("set id_prefix and __bold__"), [])
+
+
+class TestSmallTextAgreesWithChecker(unittest.TestCase):
+    def test_scaled_small_text_passes_the_checker(self):
+        items = "\n".join(f"- Point {i} with enough words to wrap onto a second line in a narrow column of text"
+                          for i in range(34))
+        md = f"---\nmarp: true\n---\n\n# Dense small text\n\n<div class=\"t-sm\">\n\n{items}\n\n</div>\n"
+        man, reqs, r = export_md(md)
+        sizes = [q["updateTextStyle"]["style"]["fontSize"]["magnitude"] for q in reqs
+                 if "updateTextStyle" in q and "fontSize" in q["updateTextStyle"]["style"]]
+        self.assertTrue(any(8 <= x < 9 for x in sizes), sizes)      # the case that used to be refused
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+
+class TestTransformChecks(ExportRun):
+    def moved(self, transform):
+        tid = next(i for i in self.manifest["created_ids"] if "_tx" in i)
+        b = copy.deepcopy(self.batches)
+        b[-1].append({"updatePageElementTransform": {"objectId": tid, **transform}})
+        return check_requests.check(b, self.profile)
+
+    def test_moves_off_the_page_are_refused(self):
+        for t in ({"applyMode": "ABSOLUTE", "transform": {"scaleX": 1, "scaleY": 1, "translateX": -5_000_000,
+                                                          "translateY": 0, "unit": "EMU"}},
+                  {"applyMode": "RELATIVE", "transform": {"scaleX": 1, "scaleY": 1, "translateX": 9_000_000,
+                                                          "translateY": 0, "unit": "EMU"}},
+                  {"applyMode": "ABSOLUTE", "transform": {"scaleX": 40, "scaleY": 1, "translateX": 0,
+                                                          "translateY": 0, "unit": "EMU"}}):
+            self.assertTrue(any("off the page" in p or "scale" in p for p in self.moved(t)), t)
+
+    def test_a_large_relative_move_of_a_copied_object_is_refused(self):
+        tb = next(r["duplicateObject"]["objectIds"] for r in self.reqs if "duplicateObject" in r
+                  and "_tb" in next(iter(r["duplicateObject"]["objectIds"].values())))
+        oid = next(iter(tb.values()))
+        b = copy.deepcopy(self.batches)
+        b[-1].append({"updatePageElementTransform": {"objectId": oid, "applyMode": "RELATIVE", "transform": {
+            "scaleX": 1, "scaleY": 1, "translateX": 9_000_000, "translateY": 0, "unit": "EMU"}}})
+        self.assertTrue(any("half the page" in p for p in check_requests.check(b, self.profile)))
+
+    def test_a_small_nudge_passes(self):
+        t = {"applyMode": "RELATIVE", "transform": {"scaleX": 1, "scaleY": 1, "translateX": 0,
+                                                    "translateY": 12700, "unit": "EMU"}}
+        self.assertEqual(self.moved(t), [])
+
+
+class TestInsertIndexType(unittest.TestCase):
+    def test_insert_index_must_be_a_whole_number(self):
+        p = json.loads(read(PROFILE))
+        p["insert_index"] = "2"
+        self.assertTrue(any("insert_index" in x for x in check_profile(p)))
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestDividerKeepsDeckTextStyle(unittest.TestCase):
+    """Clearing a box and inserting into it gives the text the style of the box's final newline, which
+    on a live deck was not bold, so a divider title lost its bold. The new text must instead go in at
+    index 0, where it takes the style of the existing first run, and the old text be deleted after it."""
+
+    def divider_requests(self, md):
+        man, reqs, r = export_md(md)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        sid = next(s["slide_id"] for s in man["slides"] if s["kind"] == "divider")
+        dup = next(q["duplicateObject"] for q in reqs if "duplicateObject" in q
+                   and q["duplicateObject"]["objectIds"][q["duplicateObject"]["objectId"]] == sid)
+        title = dup["objectIds"]["existing_div_title"]
+        return [q for q in reqs if next(iter(q.values())).get("objectId") == title]
+
+    def assert_replaced_in_place(self, rs, text):
+        names = [next(iter(q)) for q in rs]
+        self.assertTrue(rs, "no requests touch the box")
+        self.assertFalse(any(q.get("deleteText", {}).get("textRange", {}).get("type") == "ALL" for q in rs),
+                         "the box is cleared before the text goes in, so the text loses the deck's style")
+        self.assertEqual(rs[0], {"insertText": {"objectId": rs[0]["insertText"]["objectId"], "text": text,
+                                                "insertionIndex": 0}})
+        n = len(text.encode("utf-16-le")) // 2
+        self.assertIn({"deleteText": {"objectId": rs[0]["insertText"]["objectId"],
+                                      "textRange": {"type": "FROM_START_INDEX", "startIndex": n}}}, rs)
+        self.assertEqual(names[-1], "deleteText")
+
+    def test_divider_title_keeps_the_deck_style(self):
+        md = "---\nmarp: true\n---\n\n<!-- _class: divider -->\n\n# Delivery plan \U0001F680\n"
+        title = self.divider_requests(md)
+        self.assert_replaced_in_place(title, "Delivery plan \U0001F680")
+
+    def test_subtitle_keeps_the_deck_style(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = json.loads(read(PROFILE))
+            p["divider"]["subtitle_id"] = "existing_div_sub"
+            pp = os.path.join(d, "profile.json")
+            with open(pp, "w") as f:
+                json.dump(p, f)
+            dp = os.path.join(d, "deck.md")
+            with open(dp, "w") as f:
+                f.write("---\nmarp: true\n---\n\n<!-- _class: divider -->\n\n# Delivery plan\n\n"
+                        "<div class=\"sub\">Phases and milestones</div>\n")
+            out = os.path.join(d, "out")
+            self.assertEqual(marp_to_slides.main([dp, "--profile", pp, "--out", out]), 0)
+            batches, _ = check_requests.load_batches(out)
+            self.assertEqual(check_requests.check(batches, load_profile(pp)), [])
+        reqs = [q for b in batches for q in b]
+        dup = next(q["duplicateObject"] for q in reqs if "duplicateObject" in q)
+        sub = dup["objectIds"]["existing_div_sub"]
+        rs = [q for q in reqs if next(iter(q.values())).get("objectId") == sub]
+        self.assert_replaced_in_place(rs, "Phases and milestones")

@@ -10,12 +10,12 @@ user did not ask for notes.
    slideProperties.notesPage.notesProperties.speakerNotesObjectId) and save {slide_id: notes_id}
    as JSON.
 2. List the notes and the warnings on each:
-     python3 -I notes_to_slides.py <deck.md> --manifest <out>/manifest.json --notes-ids ids.json --list
+     python3 -I -B notes_to_slides.py <deck.md> --manifest <out>/manifest.json --notes-ids ids.json --list
 3. Write the batch. With no --include, it only clears inherited notes. --include takes Marp slide
    numbers (or 'all') whose notes to add, after the user has confirmed any flagged note:
-     python3 -I notes_to_slides.py <deck.md> --manifest <out>/manifest.json --notes-ids ids.json \\
+     python3 -I -B notes_to_slides.py <deck.md> --manifest <out>/manifest.json --notes-ids ids.json \\
          --out <dir> [--include 2,3]
-4. Check it: python3 -I check_requests.py <dir> --profile <p> --notes-ids ids.json
+4. Check it: python3 -I -B check_requests.py <dir> --profile <p> --notes-ids ids.json --created-by <out>/manifest.json
 """
 import argparse
 import json

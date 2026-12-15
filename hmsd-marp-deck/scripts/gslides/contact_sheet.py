@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Combine slide thumbnails into one labelled image, two per row, for a visual check.
 
-Usage: python3 -I contact_sheet.py <out.png> <thumb1.png> [<thumb2.png> ...]
+Usage: python3 -I -B contact_sheet.py <out.png> <thumb1.png> [<thumb2.png> ...]
 Needs Pillow (install it in a scratch virtual environment if the system Python lacks it).
 """
 import os

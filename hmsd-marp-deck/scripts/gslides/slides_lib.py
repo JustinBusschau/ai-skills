@@ -48,10 +48,13 @@ def check_profile(p):
     """Return a list of problems with a deck profile (empty when it is usable)."""
     out = []
     need = ["presentation_id", "page_size_emu", "title_box_emu",
-            "title_style", "content_box_emu", "body_style", "id_prefix", "insert_after_slide_id"]
+            "title_style", "content_box_emu", "body_style", "id_prefix", "insert_after_slide_id", "insert_index"]
     for k in need:
         if k not in p:
             out.append(f"missing {k}")
+    if "insert_index" in p and (not isinstance(p["insert_index"], int) or isinstance(p["insert_index"], bool)
+                                or p["insert_index"] < 0):
+        out.append("insert_index must be a whole number, zero or more (the slide's zero-based position)")
     if not p.get("model_slide") and not p.get("table_carrier") and not p.get("content_layout_id"):
         out.append("needs a model_slide, or a content_layout_id for new slides")
     if out:
@@ -157,6 +160,7 @@ class Batch:
 
     def __init__(self, prefix):
         self.prefix, self.req, self.n, self.created = prefix, [], 0, []
+        self.text_kinds = {}          # object ID -> "body", "table", or "diagram", for the font-size check
 
     def new_id(self, tag):
         self.n += 1
@@ -173,6 +177,7 @@ class Page:
         self.cw = profile["char_width_em"]
         self.font = profile["body_style"].get("font")
         self.warnings = []
+        self.kind = "body"            # render_diagram switches this to "diagram" while it draws
 
     @property
     def req(self):
@@ -187,7 +192,9 @@ class Page:
 
     # ---- text
     def write_text(self, oid, paras, size, align="START", colour_name=None, bold=None, font=None,
-                   bullets=False, cell=None, line_spacing=100, para_gap=0):
+                   bullets=False, cell=None, line_spacing=100, para_gap=0, kind=None):
+        """kind: the minimum-size class of this text ("body", "table", or "diagram"); small text in a
+        t-sm, t-xs, or t-md block uses the table minimum, so the converter passes "table" for it."""
         text = ""
         bold_ranges, bullet_ranges = [], []
         for i, p in enumerate(paras):
@@ -205,6 +212,7 @@ class Page:
         if not text.strip():
             return
         loc = {"cellLocation": cell} if cell else {}
+        self.b.text_kinds[oid] = "table" if cell else (kind or self.kind)
         self.req.append({"insertText": {"objectId": oid, **loc, "text": text}})
         style = {"fontSize": {"magnitude": round(size, 2), "unit": "PT"}}
         fields = ["fontSize"]
@@ -342,6 +350,7 @@ def render_diagram(page, prims, natural_w, natural_h, x, y, w, h):
     floor = p["min_size_pt"]["diagram"]
     tops, node_ids, node_kind, node_geom = [], {}, {}, {}
     floored = False
+    kind_before, page.kind = page.kind, "diagram"
 
     def X(v):
         return ox + v * s
@@ -387,6 +396,7 @@ def render_diagram(page, prims, natural_w, natural_h, x, y, w, h):
                                       size(q.get("size", 10)), align=q.get("align", "CENTER"),
                                       valign=q.get("valign", "MIDDLE"), bold=q.get("bold"),
                                       colour_name="text", fill=q.get("fill")))
+    page.kind = kind_before
     if floored:
         page.warnings.append(f"diagram text raised to the {floor}pt minimum, so labels may crowd; "
                              "consider a wider area for the diagram")
@@ -440,15 +450,35 @@ def draw_edge(page, q, node_ids, node_kind, node_geom, X, Y):
 
 
 def split_batches(requests, limit):
-    """Split a request list into ordered chunks of at most `limit`, never between a create and the
-    requests that style it (a chunk boundary is only placed before a create request)."""
+    """Split a request list into ordered chunks of at most `limit` requests. A chunk ends before the
+    last create request that fits, so a shape and the requests that style it stay together, unless
+    no create request falls in the second half of the chunk (a large table's cells, for example),
+    in which case it ends at the limit."""
     out, cur = [], []
     creates = ("createShape", "createLine", "createSlide", "duplicateObject", "createTable")
     for r in requests:
-        if len(cur) >= limit and next(iter(r)) in creates:
-            out.append(cur)
-            cur = []
+        if len(cur) >= limit:
+            cut = max((i for i, q in enumerate(cur) if next(iter(q)) in creates), default=0)
+            if cut < limit // 2:
+                cut = len(cur)
+            out.append(cur[:cut])
+            cur = cur[cut:]
         cur.append(r)
     if cur:
         out.append(cur)
+    return out
+
+
+def created_geometry(requests):
+    """Object ID -> [x, y, base width, base height, scaleX, scaleY] in EMU for every shape, line,
+    and table the requests create, so the checker can tell where a later move puts them."""
+    out = {}
+    for r in requests:
+        (name, body), = r.items()
+        if name in ("createShape", "createLine", "createTable"):
+            ep = body["elementProperties"]
+            t, sz = ep.get("transform", {}), ep.get("size", {})
+            out[body["objectId"]] = [t.get("translateX", 0), t.get("translateY", 0),
+                                     sz.get("width", {}).get("magnitude", 0), sz.get("height", {}).get("magnitude", 0),
+                                     t.get("scaleX", 1), t.get("scaleY", 1)]
     return out

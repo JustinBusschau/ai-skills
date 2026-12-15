@@ -483,19 +483,26 @@ read `references/google-slides.md` and follow it. In outline:
    user confirms, and its divider slide. Save it beside the Marp deck as
    `<deck name>.gslides.json`.
 3. Render the deck, then run `scripts/gslides/marp_to_slides.py` and
-   `scripts/gslides/check_requests.py`. Fix every warning in the Marp source
-   and generate again. Send nothing until the check passes.
-4. Send the batches in order through the connector, each guarded by the
-   deck's current revision ID, and by a subagent when they are large.
+   `scripts/gslides/check_requests.py`. Act on each warning as the reference
+   describes: some need a change to the Marp source (always asked for first),
+   and others, such as a title that wraps or a dropped link, are left as they
+   are and reported in the hand back. Send nothing until the check passes. Page references
+   are renumbered only where the user picks them.
+4. Send the batches in order through the connector. Before each one, check
+   the live slide order with `scripts/gslides/check_deck.py` and guard the
+   batch with the revision read in the same call. Use a subagent when the
+   batches are large.
 5. Run the notes step: clear the notes each copied slide inherited from the
    model slide, and add the user's notes only if they asked, holding back any
    that look internal until they confirm.
 6. Check every new slide from its thumbnail, fix what you see in both decks
-   (asking before changing the Marp source), and hand back with the slide
-   positions and the figures to insert by hand.
+   (asking before changing the Marp source, and checking every fix batch with
+   `check_requests.py --created-by`), and hand back with the slide positions
+   and the figures to insert by hand.
 
 The export only adds slides. It never deletes or edits a slide it did not
-create, and the checker refuses any batch that would. Mermaid flowcharts,
+create. The checker refuses any batch that would, including the fix batches
+and re-export deletes, and refuses any request type it does not know. Mermaid flowcharts,
 sequence diagrams, and print-diagram SVGs become native shapes and connectors
 in the deck's theme colours, and other figures become labelled placeholders.
 

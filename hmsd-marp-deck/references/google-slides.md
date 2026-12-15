@@ -63,9 +63,15 @@ Ask, in one `AskUserQuestion` call, for anything the request did not say:
 - the Google Slides link of the target deck,
 - the slide to insert after (its number as the user sees it, or its title),
 - which Marp slides to export (default: every slide except title and closing),
-- whether they want their speaker notes copied (default: no),
-- whether the deck's "page N" references should be renumbered to match where
-  the slides will land (the converter's `--page-offset`).
+- whether they want their speaker notes copied (default: no).
+
+If the deck mentions page numbers, list them with the converter's
+`--list-page-refs` and show the user each one with its context. Ask which
+refer to pages of this deck and which cite another document. Pass the numbers
+of the ones that refer to this deck to `--page-refs`: the converter renumbers
+each to the position its slide will have in the Google deck, and leaves every
+other reference as it is. It refuses a reference to a slide that is not being
+exported, because no position in the Google deck would be right for it.
 
 Then confirm you can read the deck with `read_presentation` (fields `title`
 and `slides.objectId`). If the connector reports no access, stop and tell the
@@ -83,7 +89,7 @@ Google deck. Build it from narrow reads, and never fetch a whole presentation
 unmasked, because decks are large.
 
 1. `read_presentation` with fields
-   `pageSize`, `slides(objectId,slideProperties.layoutObjectId)`,
+   `revisionId`, `pageSize`, `slides(objectId,slideProperties.layoutObjectId)`,
    `layouts(objectId,layoutProperties.displayName)`, and
    `masters(pageProperties.colorScheme)`.
    Note the page size, the zero-based index of the slide to insert after
@@ -125,12 +131,18 @@ unmasked, because decks are large.
 The converter validates the profile and names any problem. Fix it there
 rather than editing generated batches.
 
+When you reuse a saved profile for a later export, set `insert_after_slide_id`
+and `insert_index` again for the slide the user names this time, and choose a
+new `id_prefix`. `check_deck.py` (Step 3) confirms the indexes against the live
+deck before anything is sent.
+
 ## 4. Step 2: Generate and check the requests
 
 ```bash
-python3 -I <skill-dir>/scripts/gslides/marp_to_slides.py <deck.md> \
-  --profile <deck>.gslides.json --out <scratch>/gslides-out [--slides 3-12] [--page-offset N]
-python3 -I <skill-dir>/scripts/gslides/check_requests.py <scratch>/gslides-out --profile <deck>.gslides.json
+python3 -I -B <skill-dir>/scripts/gslides/marp_to_slides.py <deck.md> \
+  --profile <deck>.gslides.json --out <scratch>/gslides-out [--slides 3-12] \
+  [--page-refs 1,3]
+python3 -I -B <skill-dir>/scripts/gslides/check_requests.py <scratch>/gslides-out --profile <deck>.gslides.json
 ```
 
 Write the output to your scratchpad, not beside the deck: the batches are
@@ -144,6 +156,9 @@ throwaway. Read every warning the converter prints (they are also in
 - **Content needs more room than the slide has**: propose how to split the
   slide or what to cut, and change the Marp source once the user agrees.
 - **Placeholder for a figure**: tell the user which figure to insert by hand.
+- **Link targets dropped, or italics made plain**: Slides text keeps the
+  words but not the link or the italics. List the links in the hand back so
+  the user can add them by hand if they matter.
 - **Diagram text raised to the minimum**: give the diagram more width (for
   example a `fig` block on its own slide) if labels will crowd.
 
@@ -156,25 +171,59 @@ asked for.
 ## 5. Step 3: Send the batches
 
 Tell the user, before sending, how many slides will be added and after which
-slide. Then read the deck's current `revisionId` (`read_presentation` with
-field `revisionId`) and send each `batch-NN.json` in order with
-`update_presentation`, passing the file's array unchanged as `requests`.
+slide. Then send each `batch-NN.json` in order with `update_presentation`,
+passing the file's array unchanged as `requests`.
 
-Guard every batch with `writeControl: {"requiredRevisionId": <revision>}`.
-Slides then refuses the batch if anyone changed the deck since you read it,
-so a colleague's edit can never shift the slides you meant to insert after.
-Read the revision again just before each batch, because the connector's reply
-may not include the new one, and the deck may change between batches. If a batch
-is refused for a revision mismatch, stop: re-read the deck, rebuild the
-profile's `insert_index` and slide indexes, generate again, and ask the user
-before retrying.
+The batches place slides by absolute position, worked out from the profile's
+indexes. A revision guard on its own only proves that nobody changed the deck
+since you read the revision, not since you read the indexes, so read both in
+one call and compare the slide order with the profile:
+
+1. Before the first batch, call `read_presentation` with fields
+   `revisionId,slides.objectId` and save the reply as `<scratch>/deck-0.json`.
+   Run:
+
+   ```bash
+   python3 -I -B <skill-dir>/scripts/gslides/check_deck.py <scratch>/deck-0.json --profile <deck>.gslides.json
+   ```
+
+   It confirms that the slide to insert after, the model slide, and the
+   divider are where the profile says, and prints the revision to use.
+2. Send the batch with `writeControl: {"requiredRevisionId": <that revision>}`.
+3. Before each later batch, read the same two fields again into
+   `<scratch>/deck-N.json` and run:
+
+   ```bash
+   python3 -I -B <skill-dir>/scripts/gslides/check_deck.py <scratch>/deck-N.json --profile <deck>.gslides.json \
+     --baseline <scratch>/deck-0.json --manifest <scratch>/gslides-out/manifest.json
+   ```
+
+   It confirms that, apart from this export's slides, the deck is exactly as
+   it was before the first batch, and that the new slides sit in order
+   straight after the slide to insert after. Send the next batch guarded by
+   the revision it prints. Run it once more after the last batch.
+
+If `check_deck.py` reports a problem, or a batch is refused for a revision
+mismatch, stop. Tell the user what changed, rebuild the profile's indexes from
+a fresh read, generate again, and ask before retrying.
 
 Batches of more than about 60 requests are best sent by a subagent, so the
-JSON does not fill this conversation. Brief it with the presentation ID, the
-starting revision ID, the file paths in order, and these rules: send each
-file's array exactly as it is, one call per file, in order, guarding each with
-the revision rule above. Stop at the first error and report its exact text,
-and make no other change. Wait for its report before going on.
+JSON does not fill this conversation. Run the first `check_deck.py` check
+yourself, then brief the subagent with:
+
+- the presentation ID,
+- the skill folder, the profile path, the manifest path, and the
+  `deck-0.json` baseline path,
+- the batch file paths, in order,
+- the exact `check_deck.py` command for later batches, from the list above.
+
+Give it these rules. Send each file's array exactly as it is, one call per
+file, in order. Send the first batch guarded by the revision your check
+printed. Before each later batch, read `revisionId,slides.objectId` into a new
+`deck-N.json`, run the `check_deck.py --baseline` command, and guard the batch
+with the revision it prints. After the last batch, run the check once more.
+Stop at the first error or check failure, report its exact text, and make no
+other change. Wait for its report before going on.
 
 Each batch either applies completely or not at all. If a later batch fails,
 the earlier ones have already added slides. Report which slides exist (their
@@ -193,7 +242,7 @@ and add the user's notes only if they asked.
 2. If the user asked for their notes, list them with their warnings:
 
    ```bash
-   python3 -I <skill-dir>/scripts/gslides/notes_to_slides.py <deck.md> \
+   python3 -I -B <skill-dir>/scripts/gslides/notes_to_slides.py <deck.md> \
      --manifest <scratch>/gslides-out/manifest.json --notes-ids <scratch>/notes-ids.json --list
    ```
 
@@ -205,14 +254,20 @@ and add the user's notes only if they asked.
    it, it also adds the notes of the Marp slides listed (or `all`):
 
    ```bash
-   python3 -I <skill-dir>/scripts/gslides/notes_to_slides.py <deck.md> \
+   python3 -I -B <skill-dir>/scripts/gslides/notes_to_slides.py <deck.md> \
      --manifest <scratch>/gslides-out/manifest.json --notes-ids <scratch>/notes-ids.json \
      --out <scratch>/gslides-notes [--include 2,4]
-   python3 -I <skill-dir>/scripts/gslides/check_requests.py <scratch>/gslides-notes \
-     --profile <deck>.gslides.json --notes-ids <scratch>/notes-ids.json
+   python3 -I -B <skill-dir>/scripts/gslides/check_requests.py <scratch>/gslides-notes \
+     --profile <deck>.gslides.json --notes-ids <scratch>/notes-ids.json \
+     --created-by <scratch>/gslides-out/manifest.json
    ```
 
-4. Send it with the same revision guard as the slide batches.
+   The checker refuses a notes ID file that names a slide this export did not
+   create, or gives two slides the same notes ID.
+4. Read `revisionId` just before sending, and send the batch guarded by it.
+   The notes batch acts only on the notes boxes it names, by ID, so it does
+   not depend on slide positions, and `check_deck.py` is not needed. A
+   colleague's edit elsewhere in the deck since the export does not block it.
 
 ## 7. Step 5: Check every slide by eye
 
@@ -221,17 +276,30 @@ new slide, call `read_slide_page_thumbnail` (size `MEDIUM`), download the
 image with `curl` into a fresh scratch folder, and combine them four at a time:
 
 ```bash
-python3 -I <skill-dir>/scripts/gslides/contact_sheet.py <scratch>/sheet1.png <scratch>/t1.png <scratch>/t2.png ...
+python3 -I -B <skill-dir>/scripts/gslides/contact_sheet.py <scratch>/sheet1.png <scratch>/t1.png <scratch>/t2.png ...
 ```
 
 `contact_sheet.py` needs Pillow, so install it in a scratch virtual environment
 if the system Python lacks it. Read each sheet and look for text running past
 a box or off the slide, a callout covering a table, table headers whose text
 is hard to read against their fill, labels crowding in a diagram, and
-anything left empty. Fix what you find with small, targeted
-requests (for example `updatePageElementTransform` on one element, or
-`replaceAllText` limited to one slide with `pageObjectIds`), and make the same
-wording change in the Marp source. Look again after each fix.
+anything left empty. Fix what you find with small, targeted requests (for
+example `updatePageElementTransform` on one element, or `replaceAllText`
+limited to one slide with `pageObjectIds`), and make the same wording change in
+the Marp source. Write the fix requests to `<scratch>/gslides-fix-N/batch-01.json`
+and check them before sending, passing the export's manifest so the slides it
+created count as this run's own:
+
+```bash
+python3 -I -B <skill-dir>/scripts/gslides/check_requests.py <scratch>/gslides-fix-N \
+  --profile <deck>.gslides.json --created-by <scratch>/gslides-out/manifest.json
+```
+
+The checker refuses `replaceAllText` without `pageObjectIds`, any request
+aimed at a slide the export did not create, and any request type it does not
+know. Like the notes batch, a fix acts on objects by ID, so read `revisionId`
+just before sending and guard the fix with it. `check_deck.py` is not needed.
+Look again after each fix.
 
 Table rows come out taller or shorter than estimated, depending on the model
 slide's cell padding. If a closing callout covers the last row, or tables
@@ -245,7 +313,9 @@ Tell the user:
 - where the slides landed (their positions as the user sees them), and that
   nothing outside them was touched,
 - every placeholder to fill by hand, with the source file for each,
-- any warning still open (a long title, a crowded diagram),
+- any warning still open (a long title, a crowded diagram, links that were
+  dropped, or italics and strikethrough made plain),
+- which page references were renumbered, if any,
 - which speaker notes were added, which were held back and why, and that
   notes inherited from the model slide were cleared,
 - whether the title and closing slides were included,
@@ -255,8 +325,17 @@ Tell the user:
 
 To refresh slides after the Marp deck changes, first list the slides the
 earlier export created (their IDs start with the earlier prefix and are in its
-`manifest.json`). Ask the user whether to delete them, and delete only those,
-only after a clear yes. Then export with a new `id_prefix`.
+`manifest.json`). Deleting them also deletes anything people did to them in
+Google Slides since the export: a designer's restyling, comments, and shapes
+or text added by hand. Nothing in the export can tell whether that happened.
+So when you ask the user whether to delete them, say this plainly, and offer
+the alternative of exporting the new version beside the old slides, so the
+user can compare the two and delete the old ones by hand. Delete only the
+listed slides, and only after a clear yes. Write one `deleteObject` per slide to a batch file,
+check it with `check_requests.py --created-by <earlier manifest.json>`, which
+refuses a delete of any other slide, and send it with the revision guard. Then
+re-read the deck, update the profile's indexes, and export with a new
+`id_prefix`.
 
 ## 10. Profile fields
 
@@ -264,7 +343,7 @@ only after a clear yes. Then export with a new `id_prefix`.
 |---|---|
 | `presentation_id` | The ID from the deck's link |
 | `page_size_emu` | `[width, height]` from `pageSize` |
-| `insert_after_slide_id`, `insert_index` | The slide to insert after, and its zero-based index |
+| `insert_after_slide_id`, `insert_index` | The slide to insert after, and its zero-based index. Both are required, and `check_deck.py` confirms they agree with the live deck |
 | `id_prefix` | Two to eight letters. Every created ID starts with it and an underscore |
 | `content_layout_id` | A layout for new slides, needed only when there is no model slide |
 | `content_layout_placeholders` | Only without a model slide: `[{"type": "TITLE", "index": 0, "use": "title"}, {"type": "BODY", "index": 1, "use": "delete"}]` |
@@ -293,6 +372,11 @@ These were found by testing, and each has a guard in the scripts:
   columns, and inserting rows and columns.
 - `deleteText` on an empty table cell fails, so the scripts insert a space
   before clearing a cell.
+- Text inserted into a cleared box takes the style of the box's final
+  newline, which is often not bold. So the divider's title and subtitle,
+  which keep the deck's own style rather than one from the profile, get their
+  new text inserted at index 0, where it takes the first run's style, and the
+  old text is deleted after it.
 - Elements cannot be moved between slides, so a slide's table has to be copied
   from a table on the same slide, which is why each table slide starts as a
   copy of the model slide.

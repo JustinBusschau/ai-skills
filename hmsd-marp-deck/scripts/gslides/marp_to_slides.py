@@ -2,8 +2,9 @@
 """Convert slides of a Marp deck made by this skill into Google Slides batchUpdate requests.
 
 Usage:
-  python3 -I marp_to_slides.py <deck.md> --profile <deck>.gslides.json --out <dir>
-                               [--slides 3-12,15] [--include-title] [--include-closing] [--page-offset N]
+  python3 -I -B marp_to_slides.py <deck.md> --profile <deck>.gslides.json --out <dir>
+                               [--slides 3-12,15] [--include-title] [--include-closing]
+                               [--list-page-refs] [--page-refs 1,3|all]
 
 Writes <dir>/batch-NN.json (request lists to send in order) and <dir>/manifest.json
 (what each Marp slide became, with warnings to act on). Nothing is sent: Claude sends the
@@ -18,7 +19,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from slides_lib import (Batch, Page, ProfileError, load_profile, rich, plain, est_height, est_lines,  # noqa: E402
-                        longest_word, render_diagram, split_batches, EMU, PAD_X, PAD_Y, LINE_H)
+                        longest_word, render_diagram, split_batches, created_geometry, EMU, PAD_X, PAD_Y, LINE_H)
 import diagrams  # noqa: E402
 
 # Marp font sizes relative to body text, taken from assets/base.css
@@ -41,18 +42,88 @@ def slide_class(src):
     return m.group(1).split() if m else []
 
 
-def inline(text, page_offset=0):
+PAGE_REF = re.compile(r"\b[Pp]ages? \d+(?:(?:,\s*|\s+and\s+|\s+to\s+)\d+)*")
+COMMENT = re.compile(r"(<!--.*?-->)", re.S)
+
+
+def _ref_spans(slides):
+    """(slide index, part index, match) for every 'page N' reference outside speaker notes."""
+    for si, src in enumerate(slides):
+        for pi, part in enumerate(COMMENT.split(src)):
+            if pi % 2 == 0:
+                for m in PAGE_REF.finditer(part):
+                    yield si, pi, m
+
+
+def page_refs(slides):
+    """Every 'page N' reference in the slides, numbered in order, with the text around it, so the
+    user can say which ones point at this deck (and should move) and which cite another document."""
+    out = []
+    for n, (si, pi, m) in enumerate(_ref_spans(slides), 1):
+        part = COMMENT.split(slides[si])[pi]
+        ctx = part[max(0, m.start() - 40):m.end() + 40].replace("\n", " ").strip()
+        out.append({"n": n, "slide": si + 1, "ref": m.group(0), "context": ctx})
+    return out
+
+
+def ref_numbers(ref):
+    return [int(x) for x in re.findall(r"\d+", ref)]
+
+
+def shift_page_refs(slides, new_number, chosen):
+    """Renumber the chosen references (numbers from page_refs, or 'all') with new_number(page)."""
+    picks = {}
+    for n, (si, pi, m) in enumerate(_ref_spans(slides), 1):
+        if chosen == "all" or n in chosen:
+            picks.setdefault((si, pi), []).append(m)
+    out = list(slides)
+    for si in {k[0] for k in picks}:
+        parts = COMMENT.split(out[si])
+        for pi, part in enumerate(parts):
+            for m in reversed(picks.get((si, pi), [])):
+                new = re.sub(r"\d+", lambda d: str(new_number(int(d.group(0)))), m.group(0))
+                part = part[:m.start()] + new + part[m.end():]
+            parts[pi] = part
+        out[si] = "".join(parts)
+    return out
+
+
+def dropped_formatting(src):
+    """Warnings for formatting the export cannot keep: link targets and italics."""
+    src = COMMENT.sub("", src)
+    out = []
+    links = re.findall(r"(?<!!)\[[^\]]+\]\(([^)\s]+)", src) + re.findall(r'<a\s[^>]*href="([^"]+)"', src)
+    links += AUTOLINK.findall(src)
+    links = [u for u in links if not re.search(r"\.(svg|png|jpe?g|gif)$", u, re.I)]
+    if links:
+        out.append("link targets dropped (the text stays, the link does not): " + ", ".join(links))
+    if STAR_ITALIC.search(src) or UNDERSCORE_ITALIC.search(src) or re.search(r"<(em|i)>", src):
+        out.append("italic text becomes plain text")
+    if STRIKE.search(src) or re.search(r"<(s|del)>", src):
+        out.append("strikethrough text becomes plain text")
+    return out
+
+
+# Only real HTML tags are removed, so text such as "<200 ms" or "a < b > c" survives.
+TAG = re.compile(r"</?(?:div|span|p|br|strong|b|em|i|u|s|del|ins|small|big|sup|sub|a|img|mark|code|kbd|"
+                 r"li|ul|ol|section|header|footer|figure|figcaption|blockquote|h[1-6])\b[^<>]*>", re.I)
+AUTOLINK = re.compile(r"<((?:https?|mailto):[^<>\s]+)>")
+UNDERSCORE_ITALIC = re.compile(r"(?<![\w_])_(?!_)([^_\n]+?)_(?![\w_])")
+STAR_ITALIC = re.compile(r"(?<![*\w])\*(?!\*)([^*\n]+)\*(?!\*)")
+STRIKE = re.compile(r"~~(.+?)~~")
+
+
+def inline(text):
     """Markdown and HTML inline text to the '**bold**' markup slides_lib.rich understands."""
-    if page_offset:
-        def one(m):
-            return str(int(m.group(0)) + page_offset)
-        text = re.sub(r"(\b[Pp]ages? )(\d+(?:(?:,\s*|\s+and\s+|\s+to\s+)\d+)*)",
-                      lambda m: m.group(1) + re.sub(r"\d+", one, m.group(2)), text)
-    text = text.replace("<br>", "\u000b").replace("<br/>", "\u000b").replace("<br />", "\u000b")
+    text = re.sub(r"<br\s*/?>", "\u000b", text)
     text = re.sub(r"<(strong|b)>(.*?)</\1>", r"**\2**", text)
-    text = re.sub(r"<[^>]+>", "", text)
+    text = AUTOLINK.sub(r"\1", text)                                  # an autolink keeps its address
+    text = TAG.sub("", text)
     text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)            # links keep their text
-    text = re.sub(r"(?<!\*)\*(?!\*)([^*]+)\*(?!\*)", r"\1", text)    # italics are dropped
+    text = re.sub(r"(?<![\w_])__(?!_)(.+?)__(?![\w_])", r"**\1**", text)
+    text = STAR_ITALIC.sub(r"\1", text)                               # italics become plain text
+    text = UNDERSCORE_ITALIC.sub(r"\1", text)
+    text = STRIKE.sub(r"\1", text)
     text = html.unescape(text).replace("`", "")
     return text
 
@@ -198,8 +269,8 @@ def parse_slide(src):
 
 # ------------------------------------------------------------------ layout
 class Layout:
-    def __init__(self, profile, page_offset, deck_dir):
-        self.p, self.off, self.dir = profile, page_offset, deck_dir
+    def __init__(self, profile, deck_dir):
+        self.p, self.dir = profile, deck_dir
         self.base = profile["body_style"]["size_pt"]
         self.cw = profile["char_width_em"]
         self.mins = profile["min_size_pt"]
@@ -209,7 +280,7 @@ class Layout:
         return max(floor, round(self.base * REL[kind] * scale, 2))
 
     def paras(self, text):
-        return rich(inline(text, self.off))
+        return rich(inline(text))
 
     def h(self, b, w, scale):
         """Estimated height of a block in points at this width and scale."""
@@ -252,7 +323,7 @@ class Layout:
     def card_paras(self, card):
         head, body = card
         body = re.sub(r"<li>", "\n• ", body)
-        return self.paras("**" + re.sub(r"<[^>]+>", "", head) + "**\n" + body)
+        return self.paras("**" + TAG.sub("", head) + "**\n" + body)
 
     def col_ws(self, b, w):
         tot = sum(b["weights"])
@@ -309,6 +380,7 @@ class SlideBuilder:
                 k = k if k in REL else "body"
                 st = self.p.get("lead_style", {}) if t == "lead" else {}
                 self.page.text_box(x, y, w, bh, self.lay.paras(b["text"]), self.lay.size(k, scale),
+                                   kind="table" if k.startswith("t-") else None,
                                    align="CENTER" if t == "caption" else "START",
                                    colour_name=st.get("colour", self.p["body_style"].get("colour", "text")),
                                    font="Courier New" if t == "code" else None)
@@ -329,6 +401,7 @@ class SlideBuilder:
                     first["runs"] = first["runs"]
                     paras.append({"runs": [r for q in pp for r in q["runs"]], "level": lvl})
                 oid = self.page.text_box(x, y, w, bh, paras, self.lay.size(b.get("size") or "body", scale),
+                                         kind="table" if (b.get("size") or "").startswith("t-") else None,
                                          bullets=True, colour_name=self.p["body_style"].get("colour", "text"),
                                          para_gap=2)
             elif t == "table":
@@ -495,10 +568,16 @@ def build_slide(batch, profile, lay, n, cls, title, blocks, index, warnings, ins
             if e != sub_id or not sub:
                 R.append({"deleteObject": {"objectId": mapping[e]}})
         targets = [(title_id, title)] + ([(mapping[sub_id], sub)] if sub_id and sub else [])
+        # Put the new text in at index 0, where it takes the style of the box's first run (the deck's own
+        # title style), then delete the old text after it. Clearing the box first would leave only the
+        # style of its final newline, which on real decks is often not bold. The space guarantees there
+        # is something to delete even if the box was empty. Indexes count UTF-16 code units.
         for oid, text in targets:
-            R.append({"insertText": {"objectId": oid, "text": " ", "insertionIndex": 0}})
-            R.append({"deleteText": {"objectId": oid, "textRange": {"type": "ALL"}}})
-            R.append({"insertText": {"objectId": oid, "text": plain(rich(inline(text))).replace("\u000b", " ")}})
+            text = plain(rich(inline(text))).replace("\u000b", " ")
+            n = len(text.encode("utf-16-le")) // 2
+            R.append({"insertText": {"objectId": oid, "text": text, "insertionIndex": 0}})
+            R.append({"insertText": {"objectId": oid, "text": " ", "insertionIndex": n}})
+            R.append({"deleteText": {"objectId": oid, "textRange": {"type": "FROM_START_INDEX", "startIndex": n}}})
         kind = "title" if "title" in cls else "closing" if "closing" in cls else "divider"
         return sid, title, kind
     statement = "statement" in cls
@@ -615,8 +694,10 @@ def main(argv=None):
     ap.add_argument("--slides", help="Marp slide numbers to export, such as 2-9,12 (default: all)")
     ap.add_argument("--include-title", action="store_true", help="also export the title slide")
     ap.add_argument("--include-closing", action="store_true", help="also export the closing slide")
-    ap.add_argument("--page-offset", type=int, default=0,
-                    help="add this to 'page N' references, when slides land later in the Google deck")
+    ap.add_argument("--list-page-refs", action="store_true",
+                    help="print every 'page N' reference, numbered, with its context, and write nothing")
+    ap.add_argument("--page-refs", help="reference numbers from --list-page-refs that point at this deck, such as 1,3, "
+                                        "or 'all'; each is renumbered to where its slide lands in the Google deck")
     a = ap.parse_args(argv)
     try:
         profile = load_profile(a.profile)
@@ -626,29 +707,57 @@ def main(argv=None):
     with open(a.deck) as f:
         md = f.read()
     slides = split_slides(md)
+    refs = page_refs(slides)
+    if a.list_page_refs:
+        for r in refs:
+            print(f"{r['n']}: slide {r['slide']}: {r['ref']!r} in \"...{r['context']}...\"")
+        if not refs:
+            print("no page references")
+        return 0
     wanted = parse_range(a.slides, len(slides))
-    lay = Layout(profile, a.page_offset, os.path.dirname(os.path.abspath(a.deck)))
-    batch = Batch(profile["id_prefix"])
-    index = profile.get("insert_index", 0) + 1
-    manifest = {"presentation_id": profile["presentation_id"], "insert_after_slide_id": profile["insert_after_slide_id"],
-                "slides": [], "skipped": []}
     for n in wanted:
         if n < 1 or n > len(slides):
             print(f"slide {n} does not exist (the deck has {len(slides)})", file=sys.stderr)
             return 2
+
+    def skipped(n):
+        cls = slide_class(slides[n - 1])
+        return ("title" in cls and not a.include_title) or ("closing" in cls and not a.include_closing)
+    exported = [n for n in wanted if not skipped(n)]
+    landing = {n: profile["insert_index"] + 2 + i for i, n in enumerate(exported)}   # 1-based Google positions
+    if a.page_refs:
+        chosen = set(range(1, len(refs) + 1)) if a.page_refs == "all" else set(parse_range(a.page_refs, len(refs)))
+        bad = sorted(k for k in chosen if not 1 <= k <= len(refs))
+        if bad:
+            print(f"--page-refs names {bad}, but the deck has {len(refs)} page references "
+                  "(see --list-page-refs)", file=sys.stderr)
+            return 2
+        missing = [(r["n"], p) for r in refs if r["n"] in chosen for p in ref_numbers(r["ref"]) if p not in landing]
+        if missing:
+            print("these references point at slides this export does not include, so they cannot be renumbered: "
+                  + ", ".join(f"reference {k} (page {p})" for k, p in missing)
+                  + ". Export those slides too, or leave the references out of --page-refs", file=sys.stderr)
+            return 2
+        slides = shift_page_refs(slides, lambda p: landing[p], chosen)
+    lay = Layout(profile, os.path.dirname(os.path.abspath(a.deck)))
+    batch = Batch(profile["id_prefix"])
+    index = profile["insert_index"] + 1
+    manifest = {"presentation_id": profile["presentation_id"], "insert_after_slide_id": profile["insert_after_slide_id"],
+                "slides": [], "skipped": []}
+    for n in wanted:
         cls, title, blocks = parse_slide(slides[n - 1])
         if ("title" in cls and not a.include_title) or ("closing" in cls and not a.include_closing):
             manifest["skipped"].append({"marp_slide": n, "why": f"{' '.join(cls)} slide"})
             continue
-        warnings = []
+        warnings = dropped_formatting(slides[n - 1])
         sid, title, kind = build_slide(batch, profile, lay, n, cls, title, blocks, index, warnings,
                                        inserted=len(manifest["slides"]))
         manifest["slides"].append({"marp_slide": n, "slide_id": sid, "position": index + 1, "kind": kind,
                                    "title": plain(rich(inline(title))), "warnings": warnings})
         index += 1
-    if a.page_offset == 0 and re.search(r"\b[Pp]ages? \d", md):
-        manifest["note"] = ("the deck refers to page numbers; pass --page-offset if the slides land at a "
-                            "different position in the Google deck")
+    if refs and not a.page_refs:
+        manifest["note"] = (f"the deck has {len(refs)} 'page N' references, left as they are; run --list-page-refs "
+                            "and ask the user which point at this deck, then pass those to --page-refs")
     os.makedirs(a.out, exist_ok=True)
     for old in os.listdir(a.out):
         if re.fullmatch(r"batch-\d+\.json", old):
@@ -659,6 +768,8 @@ def main(argv=None):
             json.dump(ch, f)
     manifest["batches"] = [{"file": f"batch-{i:02d}.json", "requests": len(ch)} for i, ch in enumerate(chunks, 1)]
     manifest["created_ids"] = batch.created
+    manifest["text_kinds"] = batch.text_kinds
+    manifest["geometry"] = created_geometry(batch.req)
     with open(os.path.join(a.out, "manifest.json"), "w") as f:
         json.dump(manifest, f, indent=1)
     print(f"{len(manifest['slides'])} slides, {len(batch.req)} requests in {len(chunks)} batches -> {a.out}")
