@@ -37,3 +37,8 @@
 
 - I am the technical lead at Hi Mum! Said Dad. Savvas is the CTO, and we own technical decisions together, so do not address open technical decisions to Savvas alone or describe Savvas as the technical lead. Do not record this ownership split in client-facing material or repository files.
 - In anything external-facing, write the company name in full as "Hi Mum! Said Dad", or "Hi Mum!" for short. Keep that exact capitalisation. Drop the "!" only where it makes punctuation or readability awkward (for example, in a possessive or at the end of a sentence). "HMSD" is fine in internal notes and conversation, but never in external-facing material. Never introduce the acronym after the name, as in "Hi Mum! Said Dad (HMSD)", because that invites people to use it.
+
+# Source of truth
+
+- In every project, the repository is always the master copy of the work. Copies elsewhere (Claude Docs, artifacts, Google Docs, Confluence, and so on) are exports. Make changes in the repository first, and say which copies are now out of date.
+- If keeping the repository as the master is problematic (for example, the work has no repository, or other people edit the other copy), ask me. Never decide on your own to keep the master somewhere else.
